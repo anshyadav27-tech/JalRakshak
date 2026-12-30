@@ -6,11 +6,20 @@ const locations=[
   {name:'Dwarka Mor',area:'West Delhi',lat:28.6195,lon:77.0330},
   {name:'Akshardham',area:'East Delhi',lat:28.6127,lon:77.2773}
 ];
-const {screening}=require('./screening.js');
-let cached=null, cachedAt=0, pending=null, failedAt=0;
+function screening(rain,condition){
+  if(!condition||!Number.isFinite(rain)) return null;
+  const excess=Math.max(0,rain-condition.capacity);
+  const parts={
+    rainfall:Math.min(1,excess/40),
+    elevation:Math.min(1,condition.depression/0.5),
+    history:condition.events/condition.storms
+  };
+  const score=Math.round(100*(.60*parts.rainfall+.25*parts.elevation+.15*parts.history));
+  return {score,level:score>=70?'High':score>=35?'Medium':'Low',excess,parts};
+}
+let cached=null, cachedAt=0, pending=null;
 async function forecast(){
   if(cached && Date.now()-cachedAt<600000) return cached;
-  if(failedAt && Date.now()-failedAt<60000) throw Error('Weather provider retry delayed');
   if(pending) return pending;
   pending=(async()=>{
     const url=new URL('https://api.open-meteo.com/v1/forecast');
@@ -20,7 +29,7 @@ async function forecast(){
     url.searchParams.set('forecast_hours','6');
     url.searchParams.set('timeformat','unixtime');
     const response=await fetch(url,{signal:AbortSignal.timeout(15000)});
-    if(!response.ok) throw Error('Open-Meteo HTTP '+response.status);
+    if(!response.ok) throw Error('Weather provider unavailable');
     const data=await response.json();
     const series=Array.isArray(data)?data:[data];
     if(series.length!==locations.length) throw Error('Unexpected weather response');
@@ -31,12 +40,7 @@ async function forecast(){
     cachedAt=Date.now();
     return cached;
   })();
-  try{return await pending;}
-  catch(error){
-    failedAt=Date.now();
-    console.warn('Forecast request failed:',error.message,error.cause?.code||'');
-    throw error;
-  } finally{pending=null;}
+  try{return await pending;}finally{pending=null;}
 }
 function validCondition(c){
   return c && [c.capacity,c.depression,c.events,c.storms].every(Number.isFinite)

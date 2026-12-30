@@ -2,7 +2,6 @@
   const el=id=>document.getElementById(id);
   const role=document.body.dataset.role;
   let locations=[], selected=0, map, markers=[], workspace={reports:[],tasks:{}}, weatherAvailable=false;
-  let browserForecast=null, browserForecastAt=0;
   const colors={High:'#c84d48',Medium:'#b77716',Low:'#23836f'};
   const time=t=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'}).format(new Date(t));
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,32 +10,6 @@
     const data=await r.json();
     if(!r.ok) throw Error(data.error||'Request failed');
     return data;
-  }
-  // If the hosting provider cannot reach Open-Meteo, try from the visitor's browser.
-  async function directForecast(base){
-    if(browserForecast && Date.now()-browserForecastAt<600000) return browserForecast;
-    const url=new URL('https://api.open-meteo.com/v1/forecast');
-    url.searchParams.set('latitude',base.map(l=>l.lat).join(','));
-    url.searchParams.set('longitude',base.map(l=>l.lon).join(','));
-    url.searchParams.set('hourly','precipitation,temperature_2m');
-    url.searchParams.set('forecast_hours','6');
-    url.searchParams.set('timeformat','unixtime');
-    const response=await fetch(url,{signal:AbortSignal.timeout(15000)});
-    if(!response.ok) throw Error('Weather provider returned HTTP '+response.status+'. Try again later.');
-    const raw=await response.json(), series=Array.isArray(raw)?raw:[raw];
-    if(series.length!==base.length) throw Error('Unexpected forecast response.');
-    const now=Date.now();
-    const result=base.map((site,i)=>{
-      const h=series[i].hourly;
-      const hourly=(h?.time||[]).map((t,j)=>({time:t*1000,rain:h.precipitation?.[j],temperature:h.temperature_2m?.[j]}))
-        .filter(p=>p.time>now && Number.isFinite(p.rain)).slice(0,3);
-      if(!hourly.length) throw Error('No hourly forecast returned.');
-      const peak=Math.max(...hourly.map(p=>p.rain));
-      return {...site,hourly,peak,screen:JalScreening.screening(peak,site.condition)};
-    });
-    browserForecastAt=now;
-    browserForecast={locations:result,updatedAt:new Date(now).toISOString()};
-    return browserForecast;
   }
   function setupMap(){
     if(!window.L) return;
@@ -102,22 +75,14 @@
     try {
       const base=await api('/api/locations');
       if(!locations.length){locations=base.locations;fillConditions();render();}
-      let data, direct=false;
-      try {data=await api('/api/live');}
-      catch {
-        direct=true;
-        // Reuse current saved conditions even when a browser forecast is cached.
-        data=await directForecast(base.locations);
-        data={...data,locations:data.locations.map((s,i)=>({...s,condition:base.locations[i].condition,
-          screen:JalScreening.screening(s.peak,base.locations[i].condition)}))};
-      }
+      const data=await api('/api/live');
       locations=data.locations;weatherAvailable=true;
-      el('liveStatus').textContent='Open-Meteo forecast'+(direct?' · Browser connection':'')+' · Updated '+time(data.updatedAt)+' IST · Next 3 hourly periods';
+      el('liveStatus').textContent='Open-Meteo forecast · Updated '+time(data.updatedAt)+' IST · Next 3 hourly periods';
       el('liveStatus').classList.remove('unavailable');render();
     } catch(error) {
       weatherAvailable=false;
       locations.forEach(s=>{s.hourly=[];s.peak=null;s.screen=null;});
-      el('liveStatus').textContent='Forecast unavailable from server and browser. Please retry later. '+(error.message||'');
+      el('liveStatus').textContent=error.message||'Forecast unavailable. Check your connection.';
       el('liveStatus').classList.add('unavailable');render();
     } finally {button.disabled=false;}
   }

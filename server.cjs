@@ -17,7 +17,6 @@ function save(){
 }
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml'};
 const assets=new Set(['index.html','login.html','citizen.html','municipal.html','style.css','theme.css','login.css','live.js','live.css','icons.js','vendor/bootstrap.min.css','vendor/bootstrap.bundle.min.js','vendor/leaflet.js','vendor/leaflet.css','hero-map.svg']);
-assets.add('screening.js');
 function json(res,status,data){
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   res.end(JSON.stringify(data));
