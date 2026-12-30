@@ -2,6 +2,7 @@
   const el=id=>document.getElementById(id);
   const role=document.body.dataset.role;
   let locations=[], selected=0, map, markers=[], workspace={reports:[],tasks:{}}, weatherAvailable=false;
+  let browserForecast=null, browserForecastAt=0, browserForecastKey='', picking=false, pickMarker;
   const colors={High:'#c84d48',Medium:'#b77716',Low:'#23836f'};
   const time=t=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'}).format(new Date(t));
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,12 +12,47 @@
     if(!r.ok) throw Error(data.error||'Request failed');
     return data;
   }
+  // If the hosting provider cannot reach Open-Meteo, try from the visitor's browser.
+  async function directForecast(base){
+    const key=JSON.stringify(base.map(s=>[s.name,s.lat,s.lon]));
+    if(browserForecast && browserForecastKey===key && Date.now()-browserForecastAt<600000) return browserForecast;
+    const url=new URL('https://api.open-meteo.com/v1/forecast');
+    url.searchParams.set('latitude',base.map(l=>l.lat).join(','));
+    url.searchParams.set('longitude',base.map(l=>l.lon).join(','));
+    url.searchParams.set('hourly','precipitation,temperature_2m');
+    url.searchParams.set('forecast_hours','6');
+    url.searchParams.set('timeformat','unixtime');
+    const response=await fetch(url,{signal:AbortSignal.timeout(15000)});
+    if(!response.ok) throw Error('Weather provider returned HTTP '+response.status+'. Try again later.');
+    const raw=await response.json(), series=Array.isArray(raw)?raw:[raw];
+    if(series.length!==base.length) throw Error('Unexpected forecast response.');
+    const now=Date.now();
+    const result=base.map((site,i)=>{
+      const h=series[i].hourly;
+      const hourly=(h?.time||[]).map((t,j)=>({time:t*1000,rain:h.precipitation?.[j],temperature:h.temperature_2m?.[j]}))
+        .filter(p=>p.time>now && Number.isFinite(p.rain)).slice(0,3);
+      if(!hourly.length) throw Error('No hourly forecast returned.');
+      const peak=Math.max(...hourly.map(p=>p.rain));
+      return {...site,hourly,peak,screen:JalScreening.screening(peak,site.condition)};
+    });
+    browserForecastAt=now; browserForecastKey=key;
+    browserForecast={locations:result,updatedAt:new Date(now).toISOString()};
+    return browserForecast;
+  }
   function setupMap(){
     if(!window.L) return;
     map=L.map('streetMap').setView([28.635,77.20],11);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
       maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).on('tileerror',()=>{el('streetMap').setAttribute('aria-label','Street tiles unavailable. Check internet access.');}).addTo(map);
+    map.on('click',e=>{
+      if(!picking) return;
+      el('newLat').value=e.latlng.lat.toFixed(6);el('newLon').value=e.latlng.lng.toFixed(6);
+      if(pickMarker) pickMarker.remove();
+      pickMarker=L.circleMarker(e.latlng,{radius:9,color:'#16786b'}).addTo(map);
+      picking=false;el('locationStatus').textContent='Map point selected. Enter a name and area, then save.';
+      el('addLocation').scrollIntoView({behavior:'smooth'});
+    });
   }
   function renderMarkers(){
     if(!map) return;
@@ -35,8 +71,17 @@
     const peaks=locations.filter(l=>Number.isFinite(l.peak)).map(l=>l.peak);
     const stats=[['pin',locations.length,'Monitored locations','blue'],['activity',scored.length,'Locations assessed','teal'],['alert',high,'High screening index','red'],['cloud',peaks.length?Math.max(...peaks).toFixed(1)+' mm':'—','3-hour peak rainfall','amber']];
     el('liveStats').innerHTML=stats.map(([i,v,l,c])=>'<div class="stat"><span class="staticon '+c+'">'+jalIcon(i)+'</span><div><small>'+l+'</small><b>'+v+'</b></div></div>').join('');
-    el('liveLocations').innerHTML=locations.map((l,i)=>'<button class="location '+(selected===i?'selected':'')+'" data-i="'+i+'"><span class="location-main"><b>'+esc(l.name)+'</b><small>'+esc(l.area)+' · '+(Number.isFinite(l.peak)?l.peak.toFixed(1)+' mm peak':'Forecast pending')+'</small></span><span class="pill '+(l.screen?.level.toLowerCase()||'pending')+'">'+(l.screen?l.screen.score:'Pending')+'</span></button>').join('');
+    const reports=(workspace.reports||[]).filter(r=>!String(r.id).startsWith('sample-') && Date.now()-Date.parse(r.createdAt)<=86400000 && Date.parse(r.createdAt)<=Date.now());
+    const rank=locations.map((l,i)=>{
+      const observations=reports.filter(r=>r.site===l.name);
+      const severity=Math.max(0,...observations.map(r=>['Standing water','Lane affected','Road impassable'].indexOf(r.severity)+1));
+      return {l,i,count:observations.length,severity};
+    }).sort((a,b)=>b.severity-a.severity || b.count-a.count || (b.l.screen?.score??-1)-(a.l.screen?.score??-1));
+    el('liveLocations').innerHTML=rank.map(({l,i,count})=>'<button class="location '+(selected===i?'selected':'')+'" data-i="'+i+'"><span class="location-main"><b>'+esc(l.name)+'</b><small>'+esc(l.area)+' · '+(Number.isFinite(l.peak)?l.peak.toFixed(1)+' mm peak':'Forecast pending')+(count?' · '+count+' report'+(count===1?'':'s'):'')+'</small></span><span class="pill '+(l.screen?.level.toLowerCase()||'pending')+'">'+(l.screen?l.screen.score:'Pending')+'</span></button>').join('');
     el('liveLocations').querySelectorAll('button').forEach(b=>b.onclick=()=>choose(Number(b.dataset.i)));
+    const priority=rank.filter(({l,count})=>count>0||l.screen?.level==='High'||l.historical);
+    el('priorityList').innerHTML=priority.length?priority.map(({l,i,count,severity})=>'<button type="button" class="location" data-i="'+i+'"><span class="location-main"><b>'+esc(l.name)+'</b><small>'+esc(severity?['','Standing water reported','Lane affected reported','Road impassable reported'][severity]:l.screen?.level==='High'?'High screening index':'Historical waterlogging reference')+(count?' · '+count+' report(s)':'')+'</small></span><span class="pill '+(l.screen?.level.toLowerCase()||'pending')+'">'+(l.screen?l.screen.score+'/100':l.historical?'Historical':'Unassessed')+'</span></button>').join(''):'<p class="section-caption">No reported incidents or high screening scores yet.</p>';
+    el('priorityList').querySelectorAll('button').forEach(b=>b.onclick=()=>{choose(Number(b.dataset.i));el('streetMap').scrollIntoView({behavior:'smooth',block:'center'});});
     const color=s.screen?.level.toLowerCase()||'pending';
     el('briefContent').innerHTML='<div class="brief-header"><div><div class="overline">LOCATION BRIEF</div><h2>'+esc(s.name)+'</h2><p>'+esc(s.area)+' · '+s.lat+', '+s.lon+'</p></div><span class="pill '+color+'">'+(s.screen?s.screen.level+' screening index · '+s.screen.score+'/100':'Local inputs pending')+'</span></div>'+
       (s.screen?'<div class="screen-summary"><b>Rainfall above entered capacity</b><span>'+s.screen.excess.toFixed(1)+' mm/h</span><p>'+(s.screen.level==='High'?'Prioritize a field inspection and follow official advisories.':s.screen.level==='Medium'?'Monitor drainage and verify conditions in the field.':'Continue monitoring. Local conditions may change.')+'</p></div>':'<p class="section-caption">Add documented local conditions and obtain a forecast to calculate the screening index.</p>');
@@ -68,6 +113,7 @@
     workspace=await api('/api/workspace');
     const reports=(workspace.reports||[]).filter(r=>!String(r.id).startsWith('sample-'));
     el('reportList').innerHTML=reports.length?'<h3>Submitted observations</h3>'+reports.slice(0,12).map(r=>'<div class="report-row"><b>'+esc(r.site)+'</b><span>'+esc(r.severity)+'</span><small>'+esc(r.notes)+'</small></div>').join(''):'<p class="section-caption">No observations submitted yet.</p>';
+    render();
   }
   async function refresh(){
     const button=el('refresh');button.disabled=true;
@@ -75,17 +121,72 @@
     try {
       const base=await api('/api/locations');
       if(!locations.length){locations=base.locations;fillConditions();render();}
-      const data=await api('/api/live');
+      else if(base.locations.length!==locations.length){locations=base.locations;render();}
+      let data, direct=false;
+      try {data=await api('/api/live');}
+      catch {
+        direct=true;
+        // Reuse current saved conditions even when a browser forecast is cached.
+        data=await directForecast(base.locations);
+        data={...data,locations:data.locations.map((s,i)=>({...s,condition:base.locations[i].condition,
+          screen:JalScreening.screening(s.peak,base.locations[i].condition)}))};
+      }
       locations=data.locations;weatherAvailable=true;
-      el('liveStatus').textContent='Open-Meteo forecast · Updated '+time(data.updatedAt)+' IST · Next 3 hourly periods';
+      el('liveStatus').textContent='Open-Meteo forecast'+(direct?' · Browser connection':'')+' · Updated '+time(data.updatedAt)+' IST · Next 3 hourly periods';
       el('liveStatus').classList.remove('unavailable');render();
     } catch(error) {
       weatherAvailable=false;
       locations.forEach(s=>{s.hourly=[];s.peak=null;s.screen=null;});
-      el('liveStatus').textContent=error.message||'Forecast unavailable. Check your connection.';
+      el('liveStatus').textContent='Forecast unavailable from server and browser. Please retry later. '+(error.message||'');
       el('liveStatus').classList.add('unavailable');render();
     } finally {button.disabled=false;}
   }
+  let searchResults=[];
+  el('placeSearchForm').onsubmit=async e=>{
+    e.preventDefault();
+    const button=e.currentTarget.querySelector('button'), query=el('placeQuery').value.trim();
+    if(query.length<2) return;
+    button.disabled=true;el('searchStatus').textContent='Searching Delhi locations…';el('searchResults').innerHTML='';
+    try{
+      const data=await api('/api/search?q='+encodeURIComponent(query));
+      searchResults=data.results||[];
+      el('searchStatus').textContent=(searchResults.length?searchResults.length+' result(s). Select a location.':'No matching locations found.')+(data.warning?' '+data.warning:'');
+      el('searchResults').innerHTML=searchResults.map((p,i)=>'<button type="button" class="location" data-result="'+i+'"><span class="location-main"><b>'+esc(p.name)+'</b><small>'+esc(p.area)+' · '+p.lat.toFixed(4)+', '+p.lon.toFixed(4)+'</small></span><span>Select</span></button>').join('');
+      el('searchResults').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+        const p=searchResults[Number(b.dataset.result)];
+        const index=locations.findIndex(l=>l.name.toLowerCase()===p.name.toLowerCase());
+        if(index>=0){
+          choose(index);el('searchStatus').textContent='This location is already monitored and selected.';
+        }else{
+          el('newName').value=p.name;el('newArea').value=p.area;el('newLat').value=p.lat;el('newLon').value=p.lon;
+          if(map){map.setView([p.lat,p.lon],14);if(pickMarker) pickMarker.remove();pickMarker=L.circleMarker([p.lat,p.lon],{radius:9,color:'#16786b'}).addTo(map);}
+          el('searchStatus').textContent='Coordinates filled. Review the details and save the location.';
+          el('addLocation').scrollIntoView({behavior:'smooth'});
+        }
+        picking=false;
+      });
+    }catch(error){el('searchStatus').textContent=error.message;}
+    finally{button.disabled=false;}
+  };
+  el('pickLocation').onclick=()=>{
+    if(!map){el('locationStatus').textContent='Map unavailable. Enter latitude and longitude manually.';return;}
+    picking=true;el('locationStatus').textContent='Click a point on the street map.';
+    el('streetMap').scrollIntoView({behavior:'smooth',block:'center'});
+  };
+  el('locationForm').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget;
+    const input={name:el('newName').value.trim(),area:el('newArea').value.trim(),lat:Number(el('newLat').value),lon:Number(el('newLon').value)};
+    const button=form.querySelector('[type="submit"]');button.disabled=true;
+    try{
+      await api('/api/locations',{method:'POST',body:JSON.stringify(input)});
+      const base=await api('/api/locations');locations=base.locations;
+      const index=locations.findIndex(l=>l.name===input.name);if(index>=0) choose(index);
+      form.reset();picking=false;if(pickMarker){pickMarker.remove();pickMarker=null;}
+      await refresh();el('locationStatus').textContent='Location saved. Select it in the list to submit an observation.';
+    } catch(error){el('locationStatus').textContent=error.message;}
+    finally{button.disabled=false;}
+  };
   el('conditionsForm').onsubmit=async e=>{
     e.preventDefault();if(!locations[selected]) return;
     const name=locations[selected].name, input={name};

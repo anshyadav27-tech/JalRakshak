@@ -42,6 +42,7 @@
 </svg>
 <span>Street map</span>
 </a>
+<a class="side-link" href="#addLocation"><span> Add location</span></a>
 <a class="side-link " href="#conditions">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M4 6h16M4 12h16M4 18h16"/>
@@ -102,6 +103,7 @@
 </svg>
 <span>Street map</span>
 </a>
+<a class="side-link" href="#addLocation"><span> Add location</span></a>
 <a class="side-link " href="#conditions">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M4 6h16M4 12h16M4 18h16"/>
@@ -137,6 +139,16 @@
 <div class="live-status" id="liveStatus" role="status">Loading Open-Meteo forecast…</div>
 <div class="stats-grid" id="liveStats">
 </div>
+<section class="surface section-card search-panel" id="placeSearch">
+<div class="overline">LOCATION SEARCH</div>
+<h2>Find a road or landmark</h2>
+<form id="placeSearchForm" class="place-search">
+<label class="form-label" for="placeQuery">Search Delhi NCR</label>
+<div class="location-actions"><input class="form-control" id="placeQuery" minlength="2" maxlength="100" required placeholder="e.g. AIIMS Delhi"><button class="btn btn-primary" type="submit">Search map</button></div>
+</form>
+<p id="searchStatus" class="section-caption" role="status"></p>
+<div id="searchResults"></div>
+</section>
 <div class="monitor-grid">
 <section class="surface map-surface" id="liveMap">
 <div class="surface-head">
@@ -168,10 +180,33 @@
 <h2>Monitored locations</h2>
 </div>
 </div>
+<div class="location-add-link"><a href="#addLocation">+ Add a location</a> · <a href="#priority">View priorities</a></div>
 <div id="liveLocations">
 </div>
 </section>
 </div>
+<section class="surface section-card" id="priority">
+<div class="overline">PRIORITY MONITOR</div>
+<h2>Locations needing attention</h2>
+<p class="section-caption">Recent reports, high screening scores and historical reference sites. Reports are unverified. Historical sites may be dry today.</p>
+<div id="priorityList"></div>
+<p class="section-caption"><a href="https://lg.delhi.gov.in/media/press-release/lg-shri-vk-saxena-inspects-chronic-waterlogging-sites-indraprastha-who-pul" target="_blank" rel="noopener">Delhi LG historical site report, July 2022</a></p>
+</section>
+<section class="surface section-card" id="addLocation">
+<div class="overline">LOCATION NETWORK</div>
+<h2>Add a location</h2>
+<p class="section-caption">Search for a Delhi road or landmark to fill its map coordinates. You can also select a map point manually.</p>
+<form id="locationForm">
+<div class="row g-3">
+<div class="col-md-6"><label class="form-label" for="newName">Road or landmark</label><input class="form-control" id="newName" maxlength="80" required placeholder="e.g. Ring Road near AIIMS"></div>
+<div class="col-md-6"><label class="form-label" for="newArea">Area</label><input class="form-control" id="newArea" maxlength="80" required placeholder="e.g. South Delhi"></div>
+<div class="col-md-6"><label class="form-label" for="newLat">Latitude</label><input class="form-control" type="number" id="newLat" min="28.3" max="28.95" step="any" required></div>
+<div class="col-md-6"><label class="form-label" for="newLon">Longitude</label><input class="form-control" type="number" id="newLon" min="76.8" max="77.6" step="any" required></div>
+</div>
+<div class="location-actions"><button type="button" class="btn btn-outline-primary" id="pickLocation">Select on map</button><button type="submit" class="btn btn-primary">Save location</button></div>
+<p id="locationStatus" class="section-caption" role="status"></p>
+</form>
+</section>
 <section class="surface section-card" id="locationBrief">
 <div id="briefContent">
 </div>
@@ -235,6 +270,7 @@
 </script>
 <script src="vendor/bootstrap.bundle.min.js">
 </script>
+<script src="screening.js"></script>
 <script src="live.js">
 </script>
 </body>

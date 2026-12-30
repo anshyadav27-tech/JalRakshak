@@ -15,4 +15,15 @@
 #conditionStatus,#reportStatus{display:inline-block}
 #liveReportForm{max-width:660px}
 .leaflet-container{font-family:inherit}
+.location-add-link{padding:10px 15px;font-size:13px;font-weight:650}
+.location-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 8px}
+#priorityList{margin-top:12px}
+#priorityList .location{width:100%}
+#locationForm{max-width:760px;margin-top:16px}
+#locationStatus{min-height:1.5em}
+.search-panel{margin-bottom:18px}
+.place-search .location-actions{margin:4px 0 8px;flex-wrap:nowrap}
+.place-search .form-control{max-width:560px;min-width:0}
+.place-search button{white-space:nowrap}
+#searchResults .location{width:100%}
 @media(max-width:720px){.live-map{height:340px}.live-source{font-size:10px}.forecast-row{grid-template-columns:75px 1fr 55px;gap:7px}}
