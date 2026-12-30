@@ -1,0 +1,18 @@
+.live-status{padding:11px 15px;background:#e7f4ed;border:1px solid #cce5d7;color:#216956;border-radius:11px;font-size:13px;font-weight:650;margin-bottom:15px}
+.live-status.unavailable{background:#fff2dc;border-color:#ebd5a8;color:#80540e}
+.live-map{height:clamp(350px,37vw,520px);background:#e2ebe6;z-index:1}
+.live-marker{background:transparent;border:0}
+.live-marker span{display:grid;place-items:center;width:34px;height:34px;border:3px solid white;border-radius:50%;color:white;font-size:12px;font-weight:750;box-shadow:0 2px 8px #163b4560}
+.live-marker.chosen span{outline:3px solid #18394655}
+.live-source{font-size:11px;color:var(--muted);white-space:nowrap}
+.pill.pending{--risk:#536b78;--risk-bg:#e8eef0}
+.forecast-bars{margin-top:16px}.forecast-row{display:grid;grid-template-columns:95px 1fr 65px;gap:12px;align-items:center;margin:10px 0;font-size:13px;color:var(--muted)}
+.forecast-row .track{height:9px}.forecast-row b{text-align:right;color:var(--ink)}
+.screen-summary{margin:15px 0;border:1px solid #d6e8de;background:#eff8f2;border-radius:12px;padding:14px}
+.screen-summary b,.screen-summary span{display:block}.screen-summary span{font-size:24px;font-weight:700;color:var(--teal-dark)}
+.screen-summary p{margin-top:6px}.section-card details{border:0;padding:0}
+#conditionsForm{margin-top:15px}#conditionsForm .form-label{font-size:13px}
+#conditionStatus,#reportStatus{display:inline-block}
+#liveReportForm{max-width:660px}
+.leaflet-container{font-family:inherit}
+@media(max-width:720px){.live-map{height:340px}.live-source{font-size:10px}.forecast-row{grid-template-columns:75px 1fr 55px;gap:7px}}

@@ -1,0 +1,11 @@
+{
+  "name": "jalrakshak-workspace",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Urban waterlogging monitoring workspace",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test tests/workspace.test.cjs"
+  },
+  "engines": {"node": ">=18"}
+}
