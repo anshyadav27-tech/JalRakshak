@@ -2,7 +2,7 @@
   const el=id=>document.getElementById(id);
   const role=document.body.dataset.role;
   let locations=[], selected=0, map, markers=[], workspace={reports:[],tasks:{}}, weatherAvailable=false;
-  let browserForecast=null, browserForecastAt=0, browserForecastKey='', picking=false, pickMarker;
+  let browserForecast=null, browserForecastAt=0, browserForecastKey='', picking=false, pickMarker, previewMarker, previewPlace, previewVersion=0;
   const colors={High:'#c84d48',Medium:'#b77716',Low:'#23836f'};
   const time=t=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'}).format(new Date(t));
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -33,7 +33,7 @@
         .filter(p=>p.time>now && Number.isFinite(p.rain)).slice(0,3);
       if(!hourly.length) throw Error('No hourly forecast returned.');
       const peak=Math.max(...hourly.map(p=>p.rain));
-      return {...site,hourly,peak,screen:JalScreening.screening(peak,site.condition)};
+      return {...site,hourly,peak,elevation:series[i].elevation??null,screen:JalScreening.screening(peak,site.condition)};
     });
     browserForecastAt=now; browserForecastKey=key;
     browserForecast={locations:result,updatedAt:new Date(now).toISOString()};
@@ -41,7 +41,7 @@
   }
   function setupMap(){
     if(!window.L) return;
-    map=L.map('streetMap').setView([28.635,77.20],11);
+    map=L.map('streetMap').setView([22.5,79],5);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
       maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).on('tileerror',()=>{el('streetMap').setAttribute('aria-label','Street tiles unavailable. Check internet access.');}).addTo(map);
@@ -91,7 +91,7 @@
   }
   function choose(i){
     selected=i;render();fillConditions();
-    if(map) map.panTo([locations[i].lat,locations[i].lon]);
+    if(map) map.setView([locations[i].lat,locations[i].lon],13);
   }
   function fillConditions(){
     const c=locations[selected]?.condition;
@@ -142,29 +142,90 @@
     } finally {button.disabled=false;}
   }
   let searchResults=[];
+  const samePlace=(a,b)=>a.name.toLowerCase()===b.name.toLowerCase()&&Math.abs(a.lat-b.lat)<0.005&&Math.abs(a.lon-b.lon)<0.005;
+  const monitored=p=>locations.findIndex(l=>samePlace(l,p));
+  async function browserPlaceSearch(query){
+    const url=new URL('https://photon.komoot.io/api/');
+    url.searchParams.set('q',query);url.searchParams.set('countrycode','IN');
+    url.searchParams.set('limit','8');url.searchParams.set('lang','en');
+    const response=await fetch(url,{signal:AbortSignal.timeout(12000)});
+    if(!response.ok) throw Error('Online place search is unavailable.');
+    const data=await response.json();
+    return (data.features||[]).flatMap(f=>{
+      const [lon,lat]=f.geometry?.coordinates||[],p=f.properties||{};
+      const name=String(p.name||p.street||'').trim().slice(0,80);
+      if(!name||String(p.countrycode||'').toUpperCase()!=='IN'||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<6||lat>38.5||lon<68||lon>98.5) return [];
+      const area=[...new Set([p.city||p.district||p.county,p.state].filter(Boolean))].join(', ').slice(0,80)||'India';
+      return [{name,area,lat,lon,state:p.state||'',postcode:p.postcode||'',country:'India',type:p.osm_value||''}];
+    });
+  }
+  async function showPlace(p){
+    previewPlace=p;const version=++previewVersion;
+    el('placeDetails').hidden=false;
+    el('placeTitle').textContent=p.name;
+    el('placeAddress').textContent=[p.area,p.country||'India',p.type?.replaceAll('_',' '),p.postcode].filter(Boolean).join(' · ')+' · '+p.lat.toFixed(5)+', '+p.lon.toFixed(5);
+    const index=monitored(p);
+    el('monitorPlace').textContent=index>=0?'Open monitored location':'Add to monitoring';
+    if(map){
+      map.setView([p.lat,p.lon],13);
+      if(previewMarker) previewMarker.remove();
+      previewMarker=L.circleMarker([p.lat,p.lon],{radius:10,color:'#16786b',fillOpacity:0.4}).addTo(map);
+    }
+    el('placeWeather').textContent='Loading local weather forecast…';
+    try{
+      let weather;
+      try{weather=await api('/api/place-weather?lat='+p.lat+'&lon='+p.lon);}
+      catch{
+        const fallback=await directForecast([p]);
+        weather={...fallback.locations[0],updatedAt:fallback.updatedAt};
+      }
+      if(version!==previewVersion) return;
+      const hourly=weather.hourly||[];
+      const peak=hourly.length?Math.max(...hourly.map(h=>h.rain)):null;
+      const temp=hourly[0]?.temperature;
+      const index=monitored(p);
+      const reports=index<0?[]:(workspace.reports||[]).filter(r=>r.site===locations[index].name&&Date.now()-Date.parse(r.createdAt)>=0&&Date.now()-Date.parse(r.createdAt)<=86400000);
+      const screen=index>=0&&peak!==null?JalScreening.screening(peak,locations[index].condition):null;
+      el('placeWeather').innerHTML='<div class="place-metrics"><span>Next 3h peak rain <b>'+(peak===null?'Unavailable':peak.toFixed(1)+' mm')+'</b></span><span>Next hour temperature <b>'+(Number.isFinite(temp)?temp.toFixed(1)+' °C':'Unavailable')+'</b></span><span>Model elevation <b>'+(Number.isFinite(weather.elevation)?weather.elevation+' m':'Unavailable')+'</b></span><span>Reports in 24h <b>'+(index>=0?reports.length:'Not monitored')+'</b></span><span>Waterlogging screening <b>'+(screen?screen.level+' · '+screen.score+'/100':'Not assessed')+'</b></span></div><p class="section-caption">Open-Meteo forecast. Rainfall and elevation are model estimates. Waterlogging is unconfirmed without local observations.</p>';
+    }catch{
+      if(version===previewVersion) el('placeWeather').textContent='Weather forecast unavailable. Location details are still shown.';
+    }
+  }
+  el('viewPlaceMap').onclick=()=>{if(previewPlace&&map){map.setView([previewPlace.lat,previewPlace.lon],13);el('streetMap').scrollIntoView({behavior:'smooth',block:'center'});}};
+  el('monitorPlace').onclick=()=>{
+    if(!previewPlace) return;
+    const p=previewPlace,index=monitored(p);
+    if(index>=0){choose(index);el('locationBrief').scrollIntoView({behavior:'smooth'});return;}
+    let name=p.name;
+    if(locations.some(l=>l.name.toLowerCase()===name.toLowerCase())) name=(name.slice(0,48)+', '+p.area.slice(0,29)).slice(0,80);
+    if(locations.some(l=>l.name.toLowerCase()===name.toLowerCase())) name=name.slice(0,65)+' '+p.lat.toFixed(4);
+    el('newName').value=name;el('newArea').value=p.area;el('newLat').value=p.lat;el('newLon').value=p.lon;
+    el('locationStatus').textContent='Review the selected place and save it to monitoring.';
+    el('addLocation').scrollIntoView({behavior:'smooth'});
+  };
   el('placeSearchForm').onsubmit=async e=>{
     e.preventDefault();
     const button=e.currentTarget.querySelector('button'), query=el('placeQuery').value.trim();
     if(query.length<2) return;
-    button.disabled=true;el('searchStatus').textContent='Searching Delhi locations…';el('searchResults').innerHTML='';
+    button.disabled=true;el('searchStatus').textContent='Searching India…';el('searchResults').innerHTML='';
+    el('placeDetails').hidden=true;previewPlace=null;previewVersion++;
+    if(previewMarker){previewMarker.remove();previewMarker=null;}
     try{
-      const data=await api('/api/search?q='+encodeURIComponent(query));
+      let data=await api('/api/search?q='+encodeURIComponent(query));
+      if(data.warning){
+        try{
+          const online=await browserPlaceSearch(query);
+          data={results:[...(data.results||[]),...online.filter(p=>!(data.results||[]).some(l=>samePlace(l,p)))].slice(0,10)};
+        }catch{}
+      }
       searchResults=data.results||[];
       el('searchStatus').textContent=(searchResults.length?searchResults.length+' result(s). Select a location.':'No matching locations found.')+(data.warning?' '+data.warning:'');
       el('searchResults').innerHTML=searchResults.map((p,i)=>'<button type="button" class="location" data-result="'+i+'"><span class="location-main"><b>'+esc(p.name)+'</b><small>'+esc(p.area)+' · '+p.lat.toFixed(4)+', '+p.lon.toFixed(4)+'</small></span><span>Select</span></button>').join('');
       el('searchResults').querySelectorAll('button').forEach(b=>b.onclick=()=>{
         const p=searchResults[Number(b.dataset.result)];
-        const index=locations.findIndex(l=>l.name.toLowerCase()===p.name.toLowerCase());
-        if(index>=0){
-          choose(index);el('searchStatus').textContent='This location is already monitored and selected.';
-        }else{
-          el('newName').value=p.name;el('newArea').value=p.area;el('newLat').value=p.lat;el('newLon').value=p.lon;
-          if(map){map.setView([p.lat,p.lon],14);if(pickMarker) pickMarker.remove();pickMarker=L.circleMarker([p.lat,p.lon],{radius:9,color:'#16786b'}).addTo(map);}
-          el('searchStatus').textContent='Coordinates filled. Review the details and save the location.';
-          el('addLocation').scrollIntoView({behavior:'smooth'});
-        }
-        picking=false;
+        showPlace(p);picking=false;el('placeDetails').scrollIntoView({behavior:'smooth',block:'nearest'});
       });
+      if(searchResults.length) showPlace(searchResults[0]);
     }catch(error){el('searchStatus').textContent=error.message;}
     finally{button.disabled=false;}
   };

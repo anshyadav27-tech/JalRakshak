@@ -12,13 +12,14 @@ const historicalLocations=[
   {name:'IP WHO Ring Road stretch',area:'Central Delhi',lat:28.625,lon:77.243,historical:true}
 ];
 const {screening}=require('./screening.js');
-let cached=null, cachedAt=0, cachedKey='', pending=null, failedAt=0;
+const cache=new Map(), pending=new Map(), failures=new Map();
+const siteKey=sites=>JSON.stringify(sites.map(s=>[s.name,s.lat,s.lon]));
 async function forecast(sites=locations){
-  const key=JSON.stringify(sites.map(s=>[s.name,s.lat,s.lon]));
-  if(cached && cachedKey===key && Date.now()-cachedAt<600000) return cached;
-  if(failedAt && Date.now()-failedAt<60000) throw Error('Weather provider retry delayed');
-  if(pending) {await pending;return forecast(sites);}
-  pending=(async()=>{
+  const key=siteKey(sites), entry=cache.get(key);
+  if(entry && Date.now()-entry.at<600000) return entry.locations;
+  if(failures.has(key)&&Date.now()-failures.get(key)<60000) throw Error('Weather provider retry delayed');
+  if(pending.has(key)) return pending.get(key);
+  const request=(async()=>{
     const url=new URL('https://api.open-meteo.com/v1/forecast');
     url.searchParams.set('latitude',sites.map(l=>l.lat).join(','));
     url.searchParams.set('longitude',sites.map(l=>l.lon).join(','));
@@ -30,24 +31,27 @@ async function forecast(sites=locations){
     const data=await response.json();
     const series=Array.isArray(data)?data:[data];
     if(series.length!==sites.length) throw Error('Unexpected weather response');
-    cached=series.map((s,i)=>({
-      ...sites[i],
+    const locations=series.map((s,i)=>({
+      ...sites[i],elevation:s.elevation??null,
       hourly:(s.hourly?.time||[]).map((time,j)=>({time:time*1000,rain:s.hourly.precipitation?.[j],temperature:s.hourly.temperature_2m?.[j]}))
     }));
-    cachedAt=Date.now();
-    cachedKey=key;
-    return cached;
+    if(cache.size>=64) cache.delete(cache.keys().next().value);
+    cache.set(key,{at:Date.now(),locations});
+    failures.delete(key);
+    return locations;
   })();
-  try{return await pending;}
+  pending.set(key,request);
+  try{return await request;}
   catch(error){
-    failedAt=Date.now();
+    failures.set(key,Date.now());
+    if(failures.size>64) failures.delete(failures.keys().next().value);
     console.warn('Forecast request failed:',error.message,error.cause?.code||'');
     throw error;
-  } finally{pending=null;}
+  } finally{pending.delete(key);}
 }
 function validCondition(c){
   return c && [c.capacity,c.depression,c.events,c.storms].every(Number.isFinite)
     && c.capacity>=0&&c.capacity<=300&&c.depression>=0&&c.depression<=5
     && Number.isInteger(c.events)&&Number.isInteger(c.storms)&&c.storms>0&&c.storms<=10000&&c.events>=0&&c.events<=c.storms;
 }
-module.exports={locations,historicalLocations,screening,forecast,validCondition,forecastTime:()=>new Date(cachedAt).toISOString()};
+module.exports={locations,historicalLocations,screening,forecast,validCondition,forecastTime:(sites=locations)=>new Date(cache.get(siteKey(sites))?.at||0).toISOString()};

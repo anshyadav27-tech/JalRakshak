@@ -26,4 +26,10 @@
 .place-search .form-control{max-width:560px;min-width:0}
 .place-search button{white-space:nowrap}
 #searchResults .location{width:100%}
+.place-details{margin-top:16px;padding:18px;border:1px solid #c9e0d7;border-radius:14px;background:#f0f7f3}
+.place-details[hidden]{display:none}
+.place-details h3{margin:6px 0;font-size:24px;color:var(--ink)}
+.place-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:12px 0}
+.place-metrics span{padding:10px;background:#fff;border-radius:9px;font-size:12px;color:var(--muted)}
+.place-metrics b{display:block;font-size:18px;color:var(--ink)}
 @media(max-width:720px){.live-map{height:340px}.live-source{font-size:10px}.forecast-row{grid-template-columns:75px 1fr 55px;gap:7px}}

@@ -26,6 +26,7 @@ for(const site of live.historicalLocations){
 if(addedReference) save();
 const searchCache=new Map();
 let lastSearch=0;
+const inIndiaBounds=(lat,lon)=>Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=6&&lat<=38.5&&lon>=68&&lon<=98.5;
 async function searchPlaces(query){
   const key=query.toLowerCase(), hit=searchCache.get(key);
   if(hit&&Date.now()-hit.at<300000) return hit.results;
@@ -34,18 +35,18 @@ async function searchPlaces(query){
   lastSearch=Date.now();
   const url=new URL(process.env.JAL_PHOTON_URL||'https://photon.komoot.io/api/');
   url.searchParams.set('q',query);
-  url.searchParams.set('bbox','76.8,28.3,77.6,28.95');
-  url.searchParams.set('lat','28.63');url.searchParams.set('lon','77.20');
-  url.searchParams.set('limit','6');url.searchParams.set('lang','en');
+  url.searchParams.delete('bbox');url.searchParams.delete('lat');url.searchParams.delete('lon');
+  url.searchParams.set('countrycode','IN');
+  url.searchParams.set('limit','8');url.searchParams.set('lang','en');
   const response=await fetch(url,{signal:AbortSignal.timeout(12000)});
   if(!response.ok) throw Error('Place search is temporarily unavailable.');
   const data=await response.json();
   const results=(data.features||[]).flatMap(f=>{
     const [lon,lat]=f.geometry?.coordinates||[], p=f.properties||{};
     const name=String(p.name||p.street||'').trim().slice(0,80);
-    const area=String(p.district||p.city||p.county||'Delhi NCR').trim().slice(0,80);
-    if(!name||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<28.3||lat>28.95||lon<76.8||lon>77.6) return [];
-    return [{name,area,lat,lon}];
+    const area=[...new Set([p.city||p.district||p.county,p.state].filter(Boolean))].join(', ').slice(0,80)||'India';
+    if(!name||!inIndiaBounds(lat,lon)||String(p.countrycode||'').toUpperCase()!=='IN') return [];
+    return [{name,area,lat,lon,state:p.state||'',postcode:p.postcode||'',country:'India',type:p.osm_value||''}];
   });
   if(searchCache.size>=100) searchCache.delete(searchCache.keys().next().value);
   searchCache.set(key,{at:Date.now(),results});
@@ -80,6 +81,17 @@ const server=http.createServer(async(req,res)=>{
         return json(res,200,{results:local,warning:'Online search is unavailable or busy. Saved locations are still shown.'});
       }
     }
+    if(route==='/api/place-weather'&&req.method==='GET'){
+      const params=new URL(req.url,'http://127.0.0.1').searchParams;
+      const lat=Number(params.get('lat')),lon=Number(params.get('lon'));
+      if(!params.has('lat')||!params.has('lon')||!inIndiaBounds(lat,lon))
+        return json(res,400,{error:'Enter valid India map coordinates.'});
+      try{
+        const [weather]=await live.forecast([{name:'Selected place',lat,lon}]);
+        return json(res,200,{hourly:weather.hourly.filter(h=>h.time>Date.now()&&Number.isFinite(h.rain)).slice(0,3),
+          elevation:weather.elevation??null,updatedAt:live.forecastTime([{name:'Selected place',lat,lon}])});
+      }catch{return json(res,503,{error:'Weather forecast is temporarily unavailable.'});}
+    }
     if(route==='/api/locations'&&req.method==='GET')
       return json(res,200,{locations:allLocations().map(l=>({...l,condition:state.conditions[l.name]||null}))});
     if(route==='/api/locations'&&req.method==='POST'){
@@ -88,8 +100,8 @@ const server=http.createServer(async(req,res)=>{
       const area=typeof input.area==='string'?input.area.trim():'';
       const {lat,lon}=input;
       if(!name||name.length>80||!area||area.length>80||!Number.isFinite(lat)||!Number.isFinite(lon)
-        ||lat<28.3||lat>28.95||lon<76.8||lon>77.6||Object.hasOwn(Object.prototype,name))
-        return json(res,400,{error:'Enter a name, area and valid Delhi NCR map coordinates.'});
+        ||!inIndiaBounds(lat,lon)||Object.hasOwn(Object.prototype,name))
+        return json(res,400,{error:'Enter a name, area and valid India map coordinates.'});
       if(allLocations().some(l=>l.name.toLowerCase()===name.toLowerCase()))
         return json(res,400,{error:'A location with that name already exists.'});
       if(allLocations().length>=30) return json(res,400,{error:'This workspace has reached its 30-location limit.'});
@@ -106,7 +118,7 @@ const server=http.createServer(async(req,res)=>{
           const condition=state.conditions[w.name]||null;
           return {...w,hourly,peak,condition,screen:live.screening(peak,condition)};
         });
-        return json(res,200,{locations,updatedAt:live.forecastTime(),source:'Open-Meteo'});
+        return json(res,200,{locations,updatedAt:live.forecastTime(allLocations()),source:'Open-Meteo'});
       } catch {return json(res,503,{error:'Live forecast unavailable. Check the internet connection and try again.'});}
     }
     if(route==='/api/conditions'&&req.method==='POST'){
