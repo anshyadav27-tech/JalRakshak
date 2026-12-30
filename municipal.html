@@ -42,7 +42,6 @@
 </svg>
 <span>Street map</span>
 </a>
-<a class="side-link" href="#addLocation"><span> Add location</span></a>
 <a class="side-link " href="#conditions">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M4 6h16M4 12h16M4 18h16"/>
@@ -52,11 +51,11 @@
 </svg>
 <span>Local conditions</span>
 </a>
-<a class="side-link " href="#reportDesk">
+<a class="side-link " href="#response">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>
 </svg>
-<span>Citizen report queue</span>
+<span>Response & reports</span>
 </a>
 </nav>
 <div class="side-bottom">
@@ -78,7 +77,7 @@
 <path d="M3 6h18M3 12h18M3 18h18"/>
 </svg>
 </button>
-<span class="breadcrumb-text">India <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<span class="breadcrumb-text">Delhi <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="m9 18 6-6-6-6"/>
 </svg> <b>Municipal operations</b>
 </span>
@@ -103,7 +102,6 @@
 </svg>
 <span>Street map</span>
 </a>
-<a class="side-link" href="#addLocation"><span> Add location</span></a>
 <a class="side-link " href="#conditions">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M4 6h16M4 12h16M4 18h16"/>
@@ -113,11 +111,11 @@
 </svg>
 <span>Local conditions</span>
 </a>
-<a class="side-link " href="#reportDesk">
+<a class="side-link " href="#response">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>
 </svg>
-<span>Citizen report queue</span>
+<span>Response & reports</span>
 </a>
 <a class="side-link" href="index.html">Home</a>
 <a class="side-link" href="citizen.html">Other workspace</a>
@@ -127,7 +125,7 @@
 <div>
 <div class="overline">
 <span class="status-dot">
-</span> INDIA · WATERLOGGING MONITOR</div>
+</span> DELHI · WATERLOGGING MONITOR</div>
 <h1>Municipal operations</h1>
 <p>Weather forecasts and locally recorded drainage conditions.</p>
 </div>
@@ -139,38 +137,12 @@
 <div class="live-status" id="liveStatus" role="status">Loading Open-Meteo forecast…</div>
 <div class="stats-grid" id="liveStats">
 </div>
-<section class="surface section-card case-board" id="reportDesk">
-<div class="overline">CITIZEN SERVICE REQUESTS</div>
-<h2>Municipal report queue</h2>
-<p class="section-caption">Assign each citizen report to a team, start work, then record completion. New reports refresh automatically.</p>
-<label class="form-label" for="caseCityFilter">City / town</label>
-<select class="form-select case-filter" id="caseCityFilter"><option value="">All cities</option></select>
-<label class="form-label mt-2" for="caseFilter">Show reports</label>
-<select class="form-select case-filter" id="caseFilter"><option value="Open">Open reports</option><option value="Submitted">Submitted</option><option value="Assigned">Assigned</option><option value="In progress">In progress</option><option value="Completed">Completed</option><option value="All">All reports</option></select>
-<p id="caseStatus" class="section-caption" role="status"></p>
-<div id="reportList" class="mt-3"></div>
-</section>
-<section class="surface section-card search-panel" id="placeSearch">
-<div class="overline">LOCATION SEARCH</div>
-<h2>Find a road or landmark</h2>
-<form id="placeSearchForm" class="place-search">
-<label class="form-label" for="placeQuery">Search anywhere in India</label>
-<div class="location-actions"><input class="form-control" id="placeQuery" minlength="2" maxlength="100" required placeholder="e.g. Mumbai, Bengaluru, Patna"><button class="btn btn-primary" type="submit">Search map</button></div>
-</form>
-<p id="searchStatus" class="section-caption" role="status"></p>
-<div id="placeDetails" class="place-details" hidden>
-<div class="overline">PLACE DETAILS</div><h3 id="placeTitle"></h3><p id="placeAddress" class="section-caption"></p>
-<div id="placeWeather" role="status"></div>
-<div class="location-actions"><button id="viewPlaceMap" type="button" class="btn btn-outline-primary">View on map</button><button id="monitorPlace" type="button" class="btn btn-primary">Add to monitoring</button></div>
-</div>
-<div id="searchResults"></div>
-</section>
 <div class="monitor-grid">
 <section class="surface map-surface" id="liveMap">
 <div class="surface-head">
 <div>
 <div class="overline">STREET NETWORK</div>
-<h2>Street map</h2>
+<h2>Delhi street map</h2>
 </div>
 <span class="live-source">© OpenStreetMap</span>
 </div>
@@ -196,33 +168,10 @@
 <h2>Monitored locations</h2>
 </div>
 </div>
-<div class="location-add-link"><a href="#addLocation">+ Add a location</a> · <a href="#priority">View priorities</a></div>
 <div id="liveLocations">
 </div>
 </section>
 </div>
-<section class="surface section-card" id="priority">
-<div class="overline">PRIORITY MONITOR</div>
-<h2>Locations needing attention</h2>
-<p class="section-caption">Recent reports, high screening scores and historical reference sites. Reports are unverified. Historical sites may be dry today.</p>
-<div id="priorityList"></div>
-<p class="section-caption"><a href="https://lg.delhi.gov.in/media/press-release/lg-shri-vk-saxena-inspects-chronic-waterlogging-sites-indraprastha-who-pul" target="_blank" rel="noopener">Delhi LG historical site report, July 2022</a></p>
-</section>
-<section class="surface section-card" id="addLocation">
-<div class="overline">LOCATION NETWORK</div>
-<h2>Add a location</h2>
-<p class="section-caption">Search for a place in India above, or select a map point manually.</p>
-<form id="locationForm">
-<div class="row g-3">
-<div class="col-md-6"><label class="form-label" for="newName">Road or landmark</label><input class="form-control" id="newName" maxlength="80" required placeholder="e.g. Ring Road near AIIMS"></div>
-<div class="col-md-6"><label class="form-label" for="newArea">Area</label><input class="form-control" id="newArea" maxlength="80" required placeholder="e.g. South Delhi"></div>
-<div class="col-md-6"><label class="form-label" for="newLat">Latitude</label><input class="form-control" type="number" id="newLat" min="6" max="38.5" step="any" required></div>
-<div class="col-md-6"><label class="form-label" for="newLon">Longitude</label><input class="form-control" type="number" id="newLon" min="68" max="98.5" step="any" required></div>
-</div>
-<div class="location-actions"><button type="button" class="btn btn-outline-primary" id="pickLocation">Select on map</button><button type="submit" class="btn btn-primary">Save location</button></div>
-<p id="locationStatus" class="section-caption" role="status"></p>
-</form>
-</section>
 <section class="surface section-card" id="locationBrief">
 <div id="briefContent">
 </div>
@@ -261,8 +210,10 @@
 </section>
 <section class="surface section-card" id="response">
 <div class="overline">RESPONSE COORDINATION</div>
-<h2>Location response tasks</h2>
+<h2>Response and reports</h2>
 <div id="taskQueue" class="mt-3">
+</div>
+<div id="reportList" class="mt-3">
 </div>
 </section>
 <section class="surface section-card">
@@ -284,7 +235,6 @@
 </script>
 <script src="vendor/bootstrap.bundle.min.js">
 </script>
-<script src="screening.js"></script>
 <script src="live.js">
 </script>
 </body>

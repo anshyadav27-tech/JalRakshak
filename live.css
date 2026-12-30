@@ -15,36 +15,4 @@
 #conditionStatus,#reportStatus{display:inline-block}
 #liveReportForm{max-width:660px}
 .leaflet-container{font-family:inherit}
-.location-add-link{padding:10px 15px;font-size:13px;font-weight:650}
-.location-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 8px}
-#priorityList{margin-top:12px}
-#priorityList .location{width:100%}
-#locationForm{max-width:760px;margin-top:16px}
-#locationStatus{min-height:1.5em}
-.search-panel{margin-bottom:18px}
-.place-search .location-actions{margin:4px 0 8px;flex-wrap:nowrap}
-.place-search .form-control{max-width:560px;min-width:0}
-.place-search button{white-space:nowrap}
-#searchResults .location{width:100%}
-.place-details{margin-top:16px;padding:18px;border:1px solid #c9e0d7;border-radius:14px;background:#f0f7f3}
-.place-details[hidden]{display:none}
-.place-details h3{margin:6px 0;font-size:24px;color:var(--ink)}
-.place-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin:12px 0}
-.place-metrics span{padding:10px;background:#fff;border-radius:9px;font-size:12px;color:var(--muted)}
-.place-metrics b{display:block;font-size:18px;color:var(--ink)}
-.case-board{margin-bottom:18px}
-.case-filter{max-width:340px}
-.case-card{border:1px solid #d5e2e3;border-radius:14px;background:#fff;padding:16px;margin:12px 0;overflow-wrap:anywhere}
-.case-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.case-heading h3{font-size:19px;margin:0;color:var(--ink)}
-.case-heading small,.case-history small{color:var(--muted)}
-.case-card p{margin:8px 0}
-.case-form{max-width:620px;margin-top:14px}
-.case-feedback{display:inline-block;margin-left:8px;font-size:13px}
-.case-history{padding-left:22px;margin:10px 0 0;font-size:13px}
-.case-history li{margin:6px 0}
-.case-history small{display:block}
-.tracking-panel{border-top:1px solid #d5e2e3;margin-top:20px;padding-top:18px}
-.tracking-panel .location-actions{margin-top:4px}
-.tracking-panel .form-control{max-width:500px}
 @media(max-width:720px){.live-map{height:340px}.live-source{font-size:10px}.forecast-row{grid-template-columns:75px 1fr 55px;gap:7px}}
