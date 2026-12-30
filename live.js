@@ -3,6 +3,8 @@
   const role=document.body.dataset.role;
   let locations=[], selected=0, map, markers=[], workspace={reports:[],tasks:{}}, weatherAvailable=false;
   let browserForecast=null, browserForecastAt=0, browserForecastKey='', picking=false, pickMarker, previewMarker, previewPlace, previewVersion=0;
+  let reportMarkers=[], caseSignature='', trackedId='', cityOptionsKey='';
+  const caseDrafts=new Map();
   const colors={High:'#c84d48',Medium:'#b77716',Low:'#23836f'};
   const time=t=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'}).format(new Date(t));
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,6 +65,15 @@
       const marker=L.marker([s.lat,s.lon],{icon}).addTo(map).bindTooltip(s.name).on('click',()=>choose(i));
       markers.push(marker);
     });
+    reportMarkers.forEach(m=>m.remove());reportMarkers=[];
+    if(role==='municipal') (workspace.reports||[]).filter(r=>Number.isFinite(r.lat)&&Number.isFinite(r.lon)&&r.status!=='Completed').slice(0,100).forEach(r=>{
+      const marker=L.circleMarker([r.lat,r.lon],{radius:8,color:'#9a4a18',fillColor:'#ed9a3d',fillOpacity:0.85})
+        .addTo(map).bindTooltip(esc(r.site)+' · '+esc(r.status||'Submitted')).on('click',()=>{
+          el('caseFilter').value='All';el('caseCityFilter').value='';renderCases(true);
+          el('case-'+r.id)?.scrollIntoView({behavior:'smooth',block:'center'});
+        });
+      reportMarkers.push(marker);
+    });
   }
   function render(){
     if(!locations.length) return;
@@ -109,10 +120,67 @@
       catch {b.textContent='Retry';}
     });
   }
-  async function loadWorkspace(){
+  const nextStage={'Submitted':'Assigned','Assigned':'In progress','In progress':'Completed'};
+  const dateTime=t=>t?new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(t))+' IST':'';
+  const stageClass=s=>({'Submitted':'pending','Assigned':'medium','In progress':'medium','Completed':'low'}[s]||'pending');
+  function historyMarkup(r){
+    return '<ol class="case-history">'+(r.history||[]).map(h=>'<li><b>'+esc(h.status)+'</b> · '+esc(dateTime(h.at))+(h.team?' · '+esc(h.team):'')+(h.note?'<small>'+esc(h.note)+'</small>':'')+'</li>').join('')+'</ol>';
+  }
+  function renderCases(force=false){
+    const list=el('reportList'),filter=el('caseFilter').value,cityFilter=el('caseCityFilter').value;
+    const reports=(workspace.reports||[]).filter(r=>!String(r.id).startsWith('sample-'));
+    const cities=[...new Set(reports.map(r=>r.city).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    if(cityOptionsKey!==JSON.stringify(cities)){
+      cityOptionsKey=JSON.stringify(cities);
+      el('caseCityFilter').innerHTML='<option value="">All cities</option>'+cities.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+      el('caseCityFilter').value=cities.includes(cityFilter)?cityFilter:'';
+    }
+    const signature=JSON.stringify([filter,cityFilter,reports]);
+    if(!force&&(signature===caseSignature||list.contains(document.activeElement))) return;
+    list.querySelectorAll('.case-form').forEach(f=>caseDrafts.set(f.dataset.id+'|'+f.dataset.stage,{team:f.elements.team.value,note:f.elements.note.value}));
+    caseSignature=signature;
+    const visible=reports.filter(r=>(!cityFilter||r.city===cityFilter)&&(filter==='All'||(filter==='Open'?r.status!=='Completed':r.status===filter)));
+    list.innerHTML=visible.length?visible.map(r=>{
+      const next=nextStage[r.status];
+      const action=r.status==='Submitted'?'Assign team':r.status==='Assigned'?'Start work':'Complete work';
+      return '<article class="case-card" id="case-'+esc(r.id)+'"><div class="case-heading"><div><h3>'+esc(r.site)+'</h3><small>'+esc(r.area)+' · '+esc(r.city)+' · '+esc(dateTime(r.createdAt))+'</small></div><span class="pill '+stageClass(r.status)+'">'+esc(r.status)+'</span></div>'+
+        '<p><b>'+esc(r.severity)+'</b>'+(r.notes?' · '+esc(r.notes):'')+'</p><p class="section-caption">Reference '+esc(r.id)+(r.assignedTeam?' · Team '+esc(r.assignedTeam):'')+'</p>'+
+        (Number.isFinite(r.lat)?'<button type="button" class="btn btn-sm btn-outline-primary case-map" data-id="'+esc(r.id)+'">View on map</button>':'')+
+        (next?'<form class="case-form" data-id="'+esc(r.id)+'" data-stage="'+esc(r.status)+'"><label class="form-label">Assigned team</label><input class="form-control" name="team" maxlength="80" required value="'+esc(r.assignedTeam||'')+'" placeholder="e.g. Ward drainage crew"><label class="form-label mt-2">'+(next==='Completed'?'Completion note':'Work note (optional)')+'</label><textarea class="form-control" name="note" maxlength="300" rows="2" '+(next==='Completed'?'required':'')+'></textarea><button class="btn btn-primary mt-2" type="submit">'+action+'</button><span class="case-feedback" role="status"></span></form>':'')+
+        '<details class="mt-3"><summary>Work history</summary>'+historyMarkup(r)+'</details></article>';
+    }).join(''):'<p class="section-caption">No reports in this view.</p>';
+    list.querySelectorAll('.case-form').forEach(form=>{
+      const draft=caseDrafts.get(form.dataset.id+'|'+form.dataset.stage);
+      if(draft){form.elements.team.value=draft.team;form.elements.note.value=draft.note;}
+      form.onsubmit=async e=>{
+      e.preventDefault();const r=reports.find(x=>x.id===form.dataset.id);if(!r) return;
+      const button=form.querySelector('button'), feedback=form.querySelector('.case-feedback');button.disabled=true;
+      try{
+        await api('/api/reports/'+encodeURIComponent(r.id),{method:'PUT',body:JSON.stringify({
+          status:nextStage[r.status],assignedTeam:form.elements.team.value,note:form.elements.note.value
+        })});
+        el('caseStatus').textContent='Report updated.';await loadWorkspace(true);
+      }catch(error){feedback.textContent=error.message;button.disabled=false;}
+      };
+    });
+    list.querySelectorAll('.case-map').forEach(b=>b.onclick=()=>{
+      const r=reports.find(x=>x.id===b.dataset.id);if(!r||!map) return;
+      map.setView([r.lat,r.lon],15);el('streetMap').scrollIntoView({behavior:'smooth',block:'center'});
+    });
+  }
+  function showTracking(r){
+    el('trackingResult').innerHTML='<div class="case-card"><div class="case-heading"><b>'+esc(r.site)+'</b><span class="pill '+stageClass(r.status)+'">'+esc(r.status)+'</span></div>'+
+      '<p class="section-caption">Reference '+esc(r.id)+(r.assignedTeam?' · Team '+esc(r.assignedTeam):'')+'</p>'+historyMarkup(r)+'</div>';
+  }
+  async function trackReport(id,quiet=false){
+    try{const r=await api('/api/reports/'+encodeURIComponent(id));trackedId=id;showTracking(r);}
+    catch(error){if(!quiet){trackedId='';el('trackingResult').textContent=error.message;}}
+  }
+  async function loadWorkspace(force=false){
     workspace=await api('/api/workspace');
     const reports=(workspace.reports||[]).filter(r=>!String(r.id).startsWith('sample-'));
-    el('reportList').innerHTML=reports.length?'<h3>Submitted observations</h3>'+reports.slice(0,12).map(r=>'<div class="report-row"><b>'+esc(r.site)+'</b><span>'+esc(r.severity)+'</span><small>'+esc(r.notes)+'</small></div>').join(''):'<p class="section-caption">No observations submitted yet.</p>';
+    if(role==='municipal') renderCases(force);
+    else el('reportList').innerHTML=reports.length?'<h3>Recent reports</h3>'+reports.slice(0,6).map(r=>'<div class="report-row"><b>'+esc(r.site)+'</b><span>'+esc(r.status)+'</span></div>').join(''):'<p class="section-caption">No reports yet.</p>';
     render();
   }
   async function refresh(){
@@ -156,7 +224,7 @@
       const name=String(p.name||p.street||'').trim().slice(0,80);
       if(!name||String(p.countrycode||'').toUpperCase()!=='IN'||!Number.isFinite(lat)||!Number.isFinite(lon)||lat<6||lat>38.5||lon<68||lon>98.5) return [];
       const area=[...new Set([p.city||p.district||p.county,p.state].filter(Boolean))].join(', ').slice(0,80)||'India';
-      return [{name,area,lat,lon,state:p.state||'',postcode:p.postcode||'',country:'India',type:p.osm_value||''}];
+      return [{name,area,lat,lon,city:p.city||p.town||p.district||'',state:p.state||'',postcode:p.postcode||'',country:'India',type:p.osm_value||''}];
     });
   }
   async function showPlace(p){
@@ -258,14 +326,37 @@
       await refresh();el('conditionStatus').textContent='Conditions saved for '+name+'.';
     } catch(error){el('conditionStatus').textContent=error.message;}
   };
+  function fillReportPlace(p){
+    if(!p) return;
+    el('reportSite').value=p.name;el('reportArea').value=p.area;
+    el('reportCity').value=p.city||p.area.split(',')[0];
+    el('reportLat').value=p.lat;el('reportLon').value=p.lon;
+    el('response').scrollIntoView({behavior:'smooth'});
+  }
+  if(el('reportPlace')) el('reportPlace').onclick=()=>fillReportPlace(previewPlace);
+  if(el('useSelectedReport')) el('useSelectedReport').onclick=()=>fillReportPlace(locations[selected]);
   if(el('liveReportForm')) el('liveReportForm').onsubmit=async e=>{
-    e.preventDefault();if(!locations[selected]) return;
+    e.preventDefault();
+    const button=e.currentTarget.querySelector('button[type="submit"], button:not([type])');button.disabled=true;
     try {
-      await api('/api/reports',{method:'POST',body:JSON.stringify({site:locations[selected].name,severity:el('severity').value,notes:el('notes').value})});
-      el('reportStatus').textContent='Observation submitted.';el('notes').value='';await loadWorkspace();
+      const report=await api('/api/reports',{method:'POST',body:JSON.stringify({
+        site:el('reportSite').value.trim(),area:el('reportArea').value.trim(),city:el('reportCity').value.trim(),
+        lat:Number(el('reportLat').value),lon:Number(el('reportLon').value),
+        severity:el('severity').value,notes:el('notes').value
+      })});
+      el('reportStatus').textContent='Submitted. Reference '+report.id;el('notes').value='';
+      el('trackId').value=report.id;trackedId=report.id;showTracking(report);
+      await loadWorkspace();el('trackingResult').scrollIntoView({behavior:'smooth',block:'center'});
     } catch(error){el('reportStatus').textContent=error.message;}
+    finally{button.disabled=false;}
   };
+  if(el('trackForm')) el('trackForm').onsubmit=e=>{
+    e.preventDefault();trackReport(el('trackId').value.trim());
+  };
+  if(el('caseFilter')) el('caseFilter').onchange=()=>renderCases(true);
+  if(el('caseCityFilter')) el('caseCityFilter').onchange=()=>renderCases(true);
   el('refresh').onclick=refresh;
   setupMap();refresh();loadWorkspace().catch(()=>{el('reportList').textContent='Reports unavailable.';});
   setInterval(()=>{refresh();loadWorkspace().catch(()=>{});},600000);
+  setInterval(()=>{loadWorkspace().catch(()=>{});if(trackedId) trackReport(trackedId,true);},15000);
 })();

@@ -46,7 +46,7 @@ async function searchPlaces(query){
     const name=String(p.name||p.street||'').trim().slice(0,80);
     const area=[...new Set([p.city||p.district||p.county,p.state].filter(Boolean))].join(', ').slice(0,80)||'India';
     if(!name||!inIndiaBounds(lat,lon)||String(p.countrycode||'').toUpperCase()!=='IN') return [];
-    return [{name,area,lat,lon,state:p.state||'',postcode:p.postcode||'',country:'India',type:p.osm_value||''}];
+    return [{name,area,lat,lon,city:p.city||p.town||p.district||'',state:p.state||'',postcode:p.postcode||'',country:'India',type:p.osm_value||''}];
   });
   if(searchCache.size>=100) searchCache.delete(searchCache.keys().next().value);
   searchCache.set(key,{at:Date.now(),results});
@@ -66,6 +66,13 @@ async function body(req){
 }
 const severities=['Standing water','Lane affected','Road impassable'];
 const statuses=['Mark assigned','Assigned','Completed'];
+const nextReportStatus={'Submitted':'Assigned','Assigned':'In progress','In progress':'Completed'};
+function reportView(report){
+  const site=allLocations().find(s=>s.name===report.site);
+  return {...report,area:report.area||site?.area||'',city:report.city||site?.area||report.area||'',lat:report.lat??site?.lat,lon:report.lon??site?.lon,
+    status:report.status||'Submitted',assignedTeam:report.assignedTeam||'',
+    history:report.history||[{status:'Submitted',at:report.createdAt,note:''}]};
+}
 const server=http.createServer(async(req,res)=>{
   try {
     const route=new URL(req.url,'http://127.0.0.1').pathname;
@@ -130,14 +137,41 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,condition);
     }
     if(route==='/api/workspace'&&req.method==='GET')
-      return json(res,200,{reports:state.reports,tasks:state.tasks,conditions:state.conditions});
+      return json(res,200,{reports:state.reports.map(reportView),tasks:state.tasks,conditions:state.conditions});
     if(route==='/api/reports'&&req.method==='POST'){
       const input=await body(req);
-      if(!allLocations().some(s=>s.name===input.site)||!severities.includes(input.severity))
-        return json(res,400,{error:'Choose a listed location and observed condition.'});
-      const report={id:randomUUID(),site:input.site,severity:input.severity,notes:String(input.notes||'').slice(0,300),createdAt:new Date().toISOString()};
+      const site=typeof input.site==='string'?input.site.trim():'';
+      const known=allLocations().find(s=>s.name===site);
+      const area=typeof input.area==='string'?input.area.trim():known?.area||'';
+      const city=typeof input.city==='string'?input.city.trim():known?.area||'';
+      const lat=input.lat??known?.lat,lon=input.lon??known?.lon;
+      const notes=typeof input.notes==='string'?input.notes.trim():'';
+      if(!site||site.length>80||!area||area.length>80||!city||city.length>80||!inIndiaBounds(lat,lon)||!severities.includes(input.severity)||notes.length<5||notes.length>300)
+        return json(res,400,{error:'Enter a location, area, map coordinates and observed condition.'});
+      const createdAt=new Date().toISOString();
+      const report={id:randomUUID(),site,area,city,lat,lon,severity:input.severity,notes,
+        createdAt,status:'Submitted',assignedTeam:'',history:[{status:'Submitted',at:createdAt,note:''}]};
       state.reports.unshift(report);save();
       return json(res,201,report);
+    }
+    if(route.startsWith('/api/reports/')&&['GET','PUT'].includes(req.method)){
+      const id=route.slice('/api/reports/'.length);
+      const index=state.reports.findIndex(r=>r.id===id);
+      if(index<0) return json(res,404,{error:'Report not found.'});
+      let report=reportView(state.reports[index]);
+      if(req.method==='GET') return json(res,200,report);
+      const input=await body(req);
+      report=reportView(state.reports[index]);
+      const next=nextReportStatus[report.status];
+      const team=typeof input.assignedTeam==='string'?input.assignedTeam.trim():report.assignedTeam;
+      const note=typeof input.note==='string'?input.note.trim():'';
+      if(!next||input.status!==next||!team||team.length>80||note.length>300||(next==='Completed'&&!note))
+        return json(res,400,{error:'Choose the next stage, enter a team and add a completion note when completing work.'});
+      const at=new Date().toISOString();
+      const updated={...report,status:next,assignedTeam:team,updatedAt:at,
+        history:[...report.history,{status:next,at,team,note}]};
+      state.reports[index]=updated;save();
+      return json(res,200,updated);
     }
     if(route.startsWith('/api/tasks/')&&req.method==='PUT'){
       const index=Number(route.split('/').pop()), input=await body(req);

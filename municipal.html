@@ -52,11 +52,11 @@
 </svg>
 <span>Local conditions</span>
 </a>
-<a class="side-link " href="#response">
+<a class="side-link " href="#reportDesk">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>
 </svg>
-<span>Response & reports</span>
+<span>Citizen report queue</span>
 </a>
 </nav>
 <div class="side-bottom">
@@ -113,11 +113,11 @@
 </svg>
 <span>Local conditions</span>
 </a>
-<a class="side-link " href="#response">
+<a class="side-link " href="#reportDesk">
 <svg class="ico " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/>
 </svg>
-<span>Response & reports</span>
+<span>Citizen report queue</span>
 </a>
 <a class="side-link" href="index.html">Home</a>
 <a class="side-link" href="citizen.html">Other workspace</a>
@@ -139,6 +139,17 @@
 <div class="live-status" id="liveStatus" role="status">Loading Open-Meteo forecast…</div>
 <div class="stats-grid" id="liveStats">
 </div>
+<section class="surface section-card case-board" id="reportDesk">
+<div class="overline">CITIZEN SERVICE REQUESTS</div>
+<h2>Municipal report queue</h2>
+<p class="section-caption">Assign each citizen report to a team, start work, then record completion. New reports refresh automatically.</p>
+<label class="form-label" for="caseCityFilter">City / town</label>
+<select class="form-select case-filter" id="caseCityFilter"><option value="">All cities</option></select>
+<label class="form-label mt-2" for="caseFilter">Show reports</label>
+<select class="form-select case-filter" id="caseFilter"><option value="Open">Open reports</option><option value="Submitted">Submitted</option><option value="Assigned">Assigned</option><option value="In progress">In progress</option><option value="Completed">Completed</option><option value="All">All reports</option></select>
+<p id="caseStatus" class="section-caption" role="status"></p>
+<div id="reportList" class="mt-3"></div>
+</section>
 <section class="surface section-card search-panel" id="placeSearch">
 <div class="overline">LOCATION SEARCH</div>
 <h2>Find a road or landmark</h2>
@@ -250,10 +261,8 @@
 </section>
 <section class="surface section-card" id="response">
 <div class="overline">RESPONSE COORDINATION</div>
-<h2>Response and reports</h2>
+<h2>Location response tasks</h2>
 <div id="taskQueue" class="mt-3">
-</div>
-<div id="reportList" class="mt-3">
 </div>
 </section>
 <section class="surface section-card">

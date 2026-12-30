@@ -151,6 +151,7 @@
 <div class="overline">PLACE DETAILS</div><h3 id="placeTitle"></h3><p id="placeAddress" class="section-caption"></p>
 <div id="placeWeather" role="status"></div>
 <div class="location-actions"><button id="viewPlaceMap" type="button" class="btn btn-outline-primary">View on map</button><button id="monitorPlace" type="button" class="btn btn-primary">Add to monitoring</button></div>
+<button id="reportPlace" type="button" class="btn btn-outline-primary">Report a problem here</button>
 </div>
 <div id="searchResults"></div>
 </section>
@@ -251,20 +252,34 @@
 <section class="surface section-card" id="response">
 <div class="overline">CITIZEN OBSERVATIONS</div>
 <h2>Report waterlogging</h2>
+<p class="section-caption">Search for a place above and choose Report a problem here, or enter the location below. Avoid personal information in notes.</p>
 <form id="liveReportForm" class="mt-3">
+<div class="location-actions"><button type="button" id="useSelectedReport" class="btn btn-outline-primary">Use selected monitored location</button><a href="#placeSearch">Search a place</a></div>
+<div class="row g-3 mb-3">
+<div class="col-md-6"><label class="form-label" for="reportSite">Road or landmark</label><input class="form-control" id="reportSite" maxlength="80" required></div>
+<div class="col-md-6"><label class="form-label" for="reportArea">Area</label><input class="form-control" id="reportArea" maxlength="80" required></div>
+<div class="col-md-6"><label class="form-label" for="reportCity">City / town</label><input class="form-control" id="reportCity" maxlength="80" required></div>
+<div class="col-md-6"><label class="form-label" for="reportLat">Latitude</label><input class="form-control" id="reportLat" type="number" min="6" max="38.5" step="any" required></div>
+<div class="col-md-6"><label class="form-label" for="reportLon">Longitude</label><input class="form-control" id="reportLon" type="number" min="68" max="98.5" step="any" required></div>
+</div>
 <label class="form-label" for="severity">Observed condition</label>
 <select class="form-select" id="severity">
 <option>Standing water</option>
 <option>Lane affected</option>
 <option>Road impassable</option>
 </select>
-<label class="form-label mt-2" for="notes">Observation</label>
-<textarea class="form-control" id="notes" maxlength="300" rows="2">
+<label class="form-label mt-2" for="notes">Describe the problem</label>
+<textarea class="form-control" id="notes" minlength="5" maxlength="300" rows="3" required placeholder="Describe the waterlogging and nearby landmark.">
 </textarea>
 <button class="btn btn-primary mt-3">Submit report</button>
 <span class="notice ms-2" id="reportStatus" role="status">
 </span>
 </form>
+<div class="tracking-panel">
+<h3>Track a report</h3>
+<form id="trackForm"><label class="form-label" for="trackId">Report reference</label><div class="location-actions"><input class="form-control" id="trackId" required placeholder="Paste your report reference"><button type="submit" class="btn btn-outline-primary">Track status</button></div></form>
+<div id="trackingResult" role="status"></div>
+</div>
 <div id="reportList" class="mt-3">
 </div>
 </section>
